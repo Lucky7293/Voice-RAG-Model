@@ -1,0 +1,32 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install offline test dependencies
+        # The offline test path needs only numpy; faiss-cpu unlocks the
+        # FaissHnswVectorStore tests (otherwise skipped). Heavy serve deps
+        # (onnxruntime / transformers / optimum) are lazily imported and
+        # not required for the offline suite.
+        run: python -m pip install --upgrade pip numpy faiss-cpu
+      - name: Run unit tests
+        env:
+          PYTHONPATH: src
+        run: python -m unittest discover -s tests
+      - name: FAISS retrieval round-trip smoke
+        env:
+          PYTHONPATH: src
+        run: python scripts/verify_ingest.py
+      - name: Offline latency smoke
+        env:
+          PYTHONPATH: src
+        run: python scripts/benchmark_latency.py --runs 20

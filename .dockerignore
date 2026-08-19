@@ -1,0 +1,19 @@
+# Keep the serve image lean. NOTE: unlike .gitignore, this does NOT exclude
+# .data/ or models/ — when those artifacts are pushed to the Space (git-lfs)
+# they are baked into the image; when absent, the app falls back to offline.
+.git
+.github
+**/__pycache__
+*.pyc
+*.pyo
+.pytest_cache
+.ruff_cache
+.venv
+venv
+env
+tests
+notebooks
+docs
+.env
+*.log
+.DS_Store

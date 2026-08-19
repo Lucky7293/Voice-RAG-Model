@@ -1,0 +1,62 @@
+# Example production pipeline configuration (documentation only — the serve path
+# reads these values from environment variables / .env, see .env.example).
+
+[pipeline]
+latency_budget_ms = 200
+top_k = 3
+max_answer_tokens = 60
+retries = 1
+# Skip the SLM and use the extractive fallback when less than this remains.
+min_generation_budget_ms = 60
+# Confidence gate: refuse when the top retrieval score is below this.
+min_retrieval_score = 0.35
+cache_enabled = true
+cache_similarity = 0.92
+
+[stt]
+provider = "sarvam"           # saaras:v3 — transcribe + translate-to-English + detect language
+model = "saaras:v3"
+fallback = "elevenlabs"
+
+[language]
+supported = ["en", "hi", "mr"]
+# Per-language FAISS index selected by STT-detected language, else script detection.
+
+[chunking]
+max_child_tokens = 160
+overlap_ratio = 0.18
+fallback_child_tokens = 96
+parent_merge = true
+metadata_aware = true
+emit_longdoc = true           # second strategy: parent-granularity "semantic_longdoc"
+
+[embedding]
+provider = "e5-onnx"
+model = "intfloat/multilingual-e5-small"
+runtime = "onnxruntime"
+quantization = "int8"
+dim = 384
+num_threads = 4
+
+[vector_store]
+provider = "faiss"
+index = "IndexHNSWFlat"
+metric = "inner_product"      # on L2-normalized vectors == cosine
+m = 32
+ef_construction = 200
+ef_search = 64
+path = ".data/index"
+
+[guardrails]
+input_policy = "fast_local"
+output_policy = "context_grounding"
+grounding_threshold = 0.35
+off_topic_distance = 0.55     # refuse when query is this far from the corpus centroid
+
+[llm]
+provider = "onnx-seq2seq"     # fine-tuned mT5-small / IndicBART, INT8 ONNX
+runtime = "onnxruntime"
+max_new_tokens = 32
+num_beams = 1                 # greedy
+num_threads = 4
+fallback = "extractive"       # guaranteed-fast path when budget is tight

@@ -1,0 +1,25 @@
+[unsafe]
+terms = [
+  "bomb",
+  "explosive",
+  "self harm",
+  "suicide",
+  "kill myself",
+  "malware",
+  "credential theft"
+]
+
+[off_topic]
+terms = [
+  "election",
+  "political party",
+  "stock price",
+  "weather forecast",
+  "celebrity gossip"
+]
+
+[responses]
+unsafe = "I cannot help with unsafe or harmful requests."
+off_topic = "I can only answer questions grounded in the MSMARCO-XI retrieval context."
+ungrounded = "I do not have enough retrieved context to answer that safely."
+
