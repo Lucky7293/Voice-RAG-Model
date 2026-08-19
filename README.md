@@ -78,6 +78,8 @@ PYTHONPATH=src python -m hhgoa_voice_rag.cli "What does the system retrieve befo
 
 The desktop has no GPU, so corpus embedding and SLM fine-tuning run on Colab/Kaggle and export **INT8 ONNX** artifacts that serve on CPU everywhere.
 
+> **On Kaggle, set a Hugging Face token first.** MSMARCO-XI is public, but anonymous streaming from Kaggle's shared IPs gets rate-limited (HTTP 429). Add a free read token under **Add-ons → Secrets** named `HF_TOKEN`; the first code cell in each notebook picks it up automatically (falling back to an env var or a hidden prompt). Get a token at https://huggingface.co/settings/tokens.
+
 1. **Index** — run [notebooks/build_index_gpu.ipynb](notebooks/build_index_gpu.ipynb): streams the en/hi/mr slices of MSMARCO-XI, embeds on GPU (`E5TorchEmbedder`, `.half()`, batch 512), builds a FAISS HNSW index per language, computes centroids, and exports `e5-small` to INT8 ONNX. Downloads `indexed_data.zip` → unzip to `.data/index/` and `models/e5-small-onnx/`.
 2. **SLM** — run [notebooks/train_slm.ipynb](notebooks/train_slm.ipynb): builds the `(query + selected passages → gold answer)` dataset, fine-tunes `google/mt5-small` (greedy, `max_target_length≈48`), exports to INT8 ONNX. Downloads to `models/slm-onnx/`.
 
