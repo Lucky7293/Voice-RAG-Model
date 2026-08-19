@@ -99,12 +99,9 @@ class VoiceRAGPipeline:
         timer: RunTimer,
         metadata: dict[str, object],
     ) -> PipelineResult:
-        input_task = asyncio.to_thread(self.guardrails.check_input, query)
-        embed_task = asyncio.to_thread(self.embedder.embed_one, query)
-        input_decision, query_vector = await asyncio.gather(input_task, embed_task)
-        timer.mark("t2_input_guardrail_and_embedding")
-
+        input_decision = self.guardrails.check_input(query)
         if not input_decision.allowed:
+            timer.mark("t2_input_guardrail_and_embedding")
             return self._result(
                 query=query,
                 answer=input_decision.message,
@@ -115,7 +112,10 @@ class VoiceRAGPipeline:
                 metadata=metadata,
             )
 
-        # Language routing -> select the per-language index.
+        query_vector = self.embedder.embed_one(query)
+        timer.mark("t2_input_guardrail_and_embedding")
+
+        # Language routing:
         language = None
         if self.router is not None:
             language = self.router.route(query, metadata.get("language"))
@@ -140,7 +140,7 @@ class VoiceRAGPipeline:
                     metadata=metadata,
                 )
 
-        hits = await asyncio.to_thread(store.query, query_vector, self.config.top_k)
+        hits = store.query(query_vector, self.config.top_k)
         timer.mark("t3_retrieval")
 
         # Confidence gate.

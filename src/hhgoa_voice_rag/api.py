@@ -30,6 +30,17 @@ def create_app():
     os.makedirs(static_dir, exist_ok=True)
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
+    @app.on_event("startup")
+    async def startup_warmup():
+        try:
+            for text in ("what is sound", "ध्वनि क्या है?", "भूकंप"):
+                qv = pipeline.embedder.embed_one(text)
+                for s in pipeline.stores_by_language.values():
+                    s.query(qv, 3)
+            print("Production pipeline warm-up complete.")
+        except Exception as e:
+            print(f"Warmup notice: {e}")
+
     @app.get("/")
     async def index():
         return RedirectResponse(url="/static/index.html")
