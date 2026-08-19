@@ -58,11 +58,30 @@ class ExtractiveAnswerGenerator:
                 score = len(keyword_terms(sentence) & query_terms)
                 candidate_sentences.append((score, sentence))
 
+        # Sort by relevance to query
         candidate_sentences.sort(key=lambda item: item[0], reverse=True)
-        best = next((sentence for score, sentence in candidate_sentences if score > 0), "")
-        if not best and hits:
-            best = hits[0].parent.translated_text if hits[0].parent else hits[0].chunk.text
-        return self._limit_tokens(best, max_tokens)
+
+        selected: list[str] = []
+        seen: set[str] = set()
+        total_words = 0
+        for score, sentence in candidate_sentences:
+            normalized = sentence.lower()
+            if normalized in seen:
+                continue
+            if score > 0 or not selected:
+                words = sentence.split()
+                if total_words + len(words) <= max_tokens or not selected:
+                    selected.append(sentence)
+                    seen.add(normalized)
+                    total_words += len(words)
+                if len(selected) >= 3 or total_words >= max_tokens:
+                    break
+
+        if not selected and hits:
+            selected = [hits[0].parent.translated_text if hits[0].parent else hits[0].chunk.text]
+
+        combined = " ".join(selected)
+        return self._limit_tokens(combined, max_tokens)
 
     def _limit_tokens(self, text: str, max_tokens: int) -> str:
         words = text.split()
