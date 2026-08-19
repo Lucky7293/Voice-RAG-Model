@@ -240,33 +240,53 @@ def iter_msmarco_records(
     ``limit`` caps the number of *records yielded* (post-dedup, post-answer-filter).
     """
     try:
-        from datasets import load_dataset
+        from huggingface_hub import hf_hub_download
+        import pyarrow.parquet as pq
     except ImportError as exc:
-        raise RuntimeError("Install 'datasets' to load MSMARCO-XI.") from exc
+        raise RuntimeError("Install 'huggingface_hub' and 'pyarrow' to load MSMARCO-XI.") from exc
 
     english = language == "en"
     base_lang = config or (ENGLISH_SOURCE_CONFIG if english else language)
     data_uri = _msmarco_parquet_uri(base_lang, split)
-    # Use streaming=False to bypass PyArrow Nested data conversions error on chunked
-    # arrays (e.g. Translated_passages). Since data_uri targets a single language's
-    # parquet file (~2-4GB), downloading it fits safely on disk (e.g. on Kaggle).
-    dataset = load_dataset("parquet", data_files={split: data_uri}, split=split, streaming=False)
+    filename = data_uri.split(f"hf://datasets/{MSMARCO_XI_DATASET}/")[1]
+    
+    # We bypass the `datasets` library entirely to avoid PyArrow chunked nested 
+    # array crashes (`ArrowNotImplementedError`) which occur in pyarrow.dataset.Scanner.
+    # Instead, we download the parquet file directly and read it row-group by row-group.
+    local_path = hf_hub_download(
+        repo_id=MSMARCO_XI_DATASET,
+        filename=filename,
+        repo_type="dataset",
+    )
+    
+    parquet_file = pq.ParquetFile(local_path)
 
     seen: set[str] = set()
     yielded = 0
-    for position, raw in enumerate(dataset):
-        record = msmarco_row_to_record(raw, language, record_id=str(position), english=english)
-        if require_answer and not record.answer.strip():
-            continue
-        if dedup_passages:
-            deduped = _dedup_record(record, seen)
-            if deduped is None:
+    position = 0
+    
+    for batch in parquet_file.iter_batches(batch_size=1000):
+        batch_dict = batch.to_pydict()
+        keys = list(batch_dict.keys())
+        num_rows = len(batch_dict[keys[0]]) if keys else 0
+        
+        for i in range(num_rows):
+            raw = {k: batch_dict[k][i] for k in keys}
+            record = msmarco_row_to_record(raw, language, record_id=str(position), english=english)
+            position += 1
+            
+            if require_answer and not record.answer.strip():
                 continue
-            record = deduped
-        yield record
-        yielded += 1
-        if limit is not None and yielded >= limit:
-            break
+            if dedup_passages:
+                deduped = _dedup_record(record, seen)
+                if deduped is None:
+                    continue
+                record = deduped
+                
+            yield record
+            yielded += 1
+            if limit is not None and yielded >= limit:
+                return
 
 
 def load_huggingface_slice(
