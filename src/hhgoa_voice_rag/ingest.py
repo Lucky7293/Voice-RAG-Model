@@ -8,11 +8,43 @@ from .embeddings import HashingEmbedder
 from .models import SourceRecord
 from .vector_store import InMemoryVectorStore
 
-# ai4bharat/MSMARCO-XI has one config per Indic language (no ``en`` config).
-# English text (``Eng_Query`` / ``Eng_Answer`` / ``English_passages``) is present
-# inside every language config, so the English index is built from a base config.
+# ai4bharat/MSMARCO-XI ships a per-language *loading script* (ms_marco_translations.py)
+# defining configs like "hi"/"mr". Modern datasets (>=3.0) no longer executes dataset
+# scripts, so those configs are invisible (only a "default" config is exposed) and
+# ``load_dataset(..., "hi", ...)`` fails with "BuilderConfig 'hi' not found". We instead
+# point the generic parquet builder straight at the per-language files:
+# ``train/<prefix>train.parquet`` and ``validation/<prefix>val.parquet``.
 MSMARCO_XI_DATASET = "ai4bharat/MSMARCO-XI"
+
+# Our language codes -> the dataset's 3-letter parquet file prefixes.
+MSMARCO_XI_LANG_PREFIX = {
+    "hi": "hin", "mr": "mar", "as": "asm", "bn": "ben", "gu": "guj",
+    "kn": "kan", "ml": "mal", "ne": "nep", "or": "ori", "pa": "pan",
+    "sa": "san", "ta": "tam", "te": "tel", "ur": "urd",
+}
+# English text (``Eng_Query`` / ``Eng_Answer`` / ``English_passages``) is present in
+# every language file, so the ``en`` index is built from a base language's parquet.
 ENGLISH_SOURCE_CONFIG = "hi"
+
+
+def _msmarco_parquet_uri(language: str, split: str) -> str:
+    """``hf://`` URI of the parquet file for one language + split.
+
+    Files are named ``train/<prefix>train.parquet`` and ``validation/<prefix>val.parquet``.
+    Note: Telugu (``te``) exists only in ``validation`` (no ``teltrain.parquet``).
+    """
+    prefix = MSMARCO_XI_LANG_PREFIX.get(language)
+    if prefix is None:
+        raise ValueError(
+            f"No MSMARCO-XI file for language {language!r}; known: {sorted(MSMARCO_XI_LANG_PREFIX)}"
+        )
+    if split == "train":
+        name = f"train/{prefix}train.parquet"
+    elif split == "validation":
+        name = f"validation/{prefix}val.parquet"
+    else:
+        raise ValueError(f"Unknown split {split!r} (expected 'train' or 'validation').")
+    return f"hf://datasets/{MSMARCO_XI_DATASET}/{name}"
 
 
 def _first_text(value: Any) -> str:
@@ -213,8 +245,12 @@ def iter_msmarco_records(
         raise RuntimeError("Install 'datasets' to load MSMARCO-XI.") from exc
 
     english = language == "en"
-    resolved_config = config or (ENGLISH_SOURCE_CONFIG if english else language)
-    dataset = load_dataset(MSMARCO_XI_DATASET, resolved_config, split=split, streaming=True)
+    base_lang = config or (ENGLISH_SOURCE_CONFIG if english else language)
+    data_uri = _msmarco_parquet_uri(base_lang, split)
+    # Use the generic "parquet" builder pointed at the exact file so we never touch
+    # the dataset's (now-unsupported) loading script. Keyed by split so ``split=...``
+    # selects it. Streamed — never full-loads the ~55GB dataset.
+    dataset = load_dataset("parquet", data_files={split: data_uri}, split=split, streaming=True)
 
     seen: set[str] = set()
     yielded = 0
