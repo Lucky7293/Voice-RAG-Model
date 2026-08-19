@@ -244,22 +244,25 @@ function renderLatency(timings, totalMs) {
 
     // Summary rows
     latencySummary.innerHTML = '';
-    const retrieval = (timings.t2_input_guardrail_and_embedding || 0) + (timings.t3_retrieval || 0);
-    const generation = timings.t5_first_token_or_offline_answer || 0;
+    const embedMs = timings.embed || timings.t2_input_guardrail_and_embedding || 0;
+    const retrievalMs = timings.retrieval || timings.t3_retrieval || 0;
+    const generationMs = timings.generation || timings.t5_first_token_or_offline_answer || 0;
+    const chunkAndRetrieve = embedMs + retrievalMs;
 
     const summaryRows = [
-        { label: 'chunk + retrieve', ms: retrieval },
-        { label: '+ first generated token', ms: retrieval + generation },
+        { label: 'chunk + retrieve', ms: chunkAndRetrieve },
+        { label: '+ first generated token', ms: chunkAndRetrieve + generationMs },
         { label: 'end to end', ms: total },
     ];
     summaryRows.forEach(row => {
         const under = row.ms <= BUDGET_MS;
+        const formattedMs = row.ms < 10 ? row.ms.toFixed(1) : row.ms.toFixed(0);
         const el = document.createElement('div');
         el.className = 'latency-summary-row';
         el.innerHTML = `
             <span class="summary-label">${row.label}</span>
             <div class="summary-value">
-                <span class="summary-ms">${row.ms.toFixed(0)} ms</span>
+                <span class="summary-ms">${formattedMs} ms</span>
                 <span class="budget-tag ${under ? 'under' : 'over'}">${under ? 'under' : 'over'} 200 ms</span>
             </div>
         `;

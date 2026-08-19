@@ -35,7 +35,22 @@ class RunTimer:
         ordered = [("start", self.start_ns), *sorted(self.marks.items(), key=lambda item: item[1])]
         deltas: dict[str, float] = {}
         for (left_name, left_ns), (right_name, right_ns) in zip(ordered, ordered[1:]):
-            deltas[f"{left_name}->{right_name}"] = ns_to_ms(right_ns - left_ns)
+            duration = ns_to_ms(right_ns - left_ns)
+            deltas[f"{left_name}->{right_name}"] = duration
+            deltas[right_name] = duration
+
+        # Friendly stage aliases
+        if "t1_stt_final" in self.marks:
+            deltas["stt"] = deltas.get("t1_stt_final", 0.0)
+        if "t2_input_guardrail_and_embedding" in self.marks:
+            deltas["embed"] = deltas.get("t2_input_guardrail_and_embedding", 0.0)
+        if "t3_retrieval" in self.marks:
+            deltas["retrieval"] = deltas.get("t3_retrieval", 0.0)
+        if "t5_first_token_or_offline_answer" in self.marks:
+            deltas["generation"] = deltas.get("t5_first_token_or_offline_answer", 0.0)
+        if "t6_output_guardrail" in self.marks:
+            deltas["grounding"] = deltas.get("t6_output_guardrail", 0.0)
+
         return deltas
 
 
