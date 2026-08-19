@@ -247,10 +247,10 @@ def iter_msmarco_records(
     english = language == "en"
     base_lang = config or (ENGLISH_SOURCE_CONFIG if english else language)
     data_uri = _msmarco_parquet_uri(base_lang, split)
-    # Use the generic "parquet" builder pointed at the exact file so we never touch
-    # the dataset's (now-unsupported) loading script. Keyed by split so ``split=...``
-    # selects it. Streamed — never full-loads the ~55GB dataset.
-    dataset = load_dataset("parquet", data_files={split: data_uri}, split=split, streaming=True)
+    # Use streaming=False to bypass PyArrow Nested data conversions error on chunked
+    # arrays (e.g. Translated_passages). Since data_uri targets a single language's
+    # parquet file (~2-4GB), downloading it fits safely on disk (e.g. on Kaggle).
+    dataset = load_dataset("parquet", data_files={split: data_uri}, split=split, streaming=False)
 
     seen: set[str] = set()
     yielded = 0
