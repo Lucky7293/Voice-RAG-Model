@@ -7,7 +7,7 @@ from hashlib import blake2b
 from pathlib import Path
 from typing import Protocol, Sequence
 
-TOKEN_RE = re.compile(r"[\w]+", re.UNICODE)
+TOKEN_RE = re.compile(r"[\w\u0900-\u0963\u0966-\u0D7F]+", re.UNICODE)
 
 # intfloat/multilingual-e5-* models require these instruction prefixes.
 E5_QUERY_PREFIX = "query: "
@@ -118,6 +118,11 @@ class E5OnnxEmbedder:
             for name, value in encoded.items()
             if name in self._input_names
         }
+        # The ONNX export may require token_type_ids even though the tokenizer
+        # doesn't produce it (e.g. multilingual-e5-small via optimum). Generate
+        # a zero tensor of the same shape as input_ids when this happens.
+        if "token_type_ids" in self._input_names and "token_type_ids" not in feed:
+            feed["token_type_ids"] = np.zeros_like(encoded["input_ids"]).astype("int64")
         last_hidden = self.session.run(None, feed)[0]  # (B, T, H)
         mask = encoded["attention_mask"].astype("float32")  # (B, T)
         summed = (last_hidden * mask[..., None]).sum(axis=1)

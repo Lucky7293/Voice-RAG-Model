@@ -84,11 +84,14 @@ class VoiceRAGPipeline:
             metadata["language"] = detected
         return await self._answer(transcript.text, timer, metadata)
 
-    async def ask_text(self, query: str) -> PipelineResult:
+    async def ask_text(self, query: str, language: str | None = None) -> PipelineResult:
         timer = RunTimer()
         timer.mark("t0_text_received")
         timer.mark("t1_stt_final")
-        return await self._answer(query, timer, {"stt_provider": "text"})
+        meta: dict[str, object] = {"stt_provider": "text"}
+        if language:
+            meta["language"] = language
+        return await self._answer(query, timer, meta)
 
     async def _answer(
         self,
@@ -170,11 +173,13 @@ class VoiceRAGPipeline:
                     metadata=metadata,
                 )
 
-        answer = await self._generate(query, hits, timer)
+        answer, gen_type = await self._generate(query, hits, timer)
         timer.mark("t5_first_token_or_offline_answer")
+        metadata["generator"] = gen_type
 
-        output_decision = self.guardrails.check_output(answer, hits)
+        output_decision, grounding_overlap = self.guardrails.check_output(answer, hits)
         timer.mark("t6_output_guardrail")
+        metadata["grounding_overlap"] = round(grounding_overlap, 4)
         if not output_decision.allowed:
             answer = output_decision.message
 
@@ -194,16 +199,19 @@ class VoiceRAGPipeline:
             metadata=metadata,
         )
 
-    async def _generate(self, query: str, hits: tuple[RetrievalHit, ...], timer: RunTimer) -> str:
-        """Budget-aware generation: use the primary generator only if enough of the
-        latency budget remains, otherwise fall back to the fast extractive path."""
+    async def _generate(self, query: str, hits: tuple[RetrievalHit, ...], timer: RunTimer) -> tuple[str, str]:
+        """Budget-aware generation. Returns (answer_text, generator_type).
+        generator_type is 'slm' or 'extractive'."""
         remaining = self.config.latency_budget_ms - timer.elapsed_ms()
         if remaining >= self.config.min_generation_budget_ms:
             try:
-                return await self._generate_with_retries(self.generator, query, hits)
+                answer = await self._generate_with_retries(self.generator, query, hits)
+                gen_type = 'slm' if not isinstance(self.generator, ExtractiveAnswerGenerator) else 'extractive'
+                return answer, gen_type
             except Exception:  # pragma: no cover - production safety boundary
                 pass
-        return await self.fallback_generator.generate(query, hits, self.config.max_answer_tokens)
+        answer = await self.fallback_generator.generate(query, hits, self.config.max_answer_tokens)
+        return answer, 'extractive'
 
     async def _generate_with_retries(
         self, generator: AnswerGenerator, query: str, hits: tuple[RetrievalHit, ...]

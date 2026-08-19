@@ -3,9 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Voice RAG | HH Goa 2026</title>
+    <title>Voice RAG over MSMARCO-XI | HH Goa 2026</title>
+    <meta name="description" content="Sub-200ms multilingual Voice RAG system over ai4bharat/MSMARCO-XI with grounded answers, per-stage telemetry, and guardrail audit.">
     <link rel="stylesheet" href="/static/style.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@400;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
     <div class="background-orbs">
@@ -15,49 +16,134 @@
     </div>
 
     <div class="app-container">
-        <header class="glass-panel header">
-            <h1>Voice RAG <span>✨</span></h1>
-            <p>HH Goa 2026 | Sub-200ms Multilingual Retrieval Pipeline</p>
+        <!-- Hero Header -->
+        <header class="hero-header">
+            <div class="hero-label">HACKER HOUSE GOA 2026 · TASK 2</div>
+            <h1>Voice RAG <span class="highlight">over MSMARCO-XI</span></h1>
+            <p class="hero-subtitle">Ask by voice or text in three languages. Every answer shows the passages it came from, where the milliseconds went, and why it was or was not answered.</p>
+            <div class="stat-badges" id="stat-badges">
+                <span class="stat-badge accent">3 language indexes</span>
+                <span class="stat-badge">multilingual-e5-small</span>
+                <span class="stat-badge">FAISS HNSW</span>
+                <span class="stat-badge">chunking · passage_native</span>
+                <span class="stat-badge green" id="status-badge">ready</span>
+            </div>
         </header>
 
-        <main class="main-content">
-            <div id="chat-history" class="chat-history">
-                <div class="message system-message">
-                    <div class="message-content">
-                        Hello! I am connected to the ai4bharat/MSMARCO-XI index. Press the microphone below and ask me a question!
+        <!-- Query Zone -->
+        <section class="query-zone glass-panel">
+            <div class="query-row">
+                <div class="field-group">
+                    <label class="field-label">Index</label>
+                    <select id="lang-select" class="lang-select">
+                        <option value="">Auto-detect</option>
+                        <option value="en" selected>English</option>
+                        <option value="hi">Hindi</option>
+                        <option value="mr">Marathi</option>
+                    </select>
+                </div>
+                <div class="field-group flex-grow">
+                    <label class="field-label">ASK</label>
+                    <input type="text" id="text-input" placeholder="Type your question..." autocomplete="off">
+                </div>
+                <button id="send-btn" class="run-btn">Run</button>
+            </div>
+            <div class="voice-row">
+                <div class="voice-hint">
+                    <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                    or speak (hi · mr · en)
+                </div>
+                <button id="mic-btn" class="record-btn">
+                    <span class="record-dot" id="record-dot"></span>
+                    <span id="mic-label">Record</span>
+                </button>
+                <span class="mic-status" id="mic-status"></span>
+            </div>
+        </section>
+
+        <!-- Results Area -->
+        <section class="results-area" id="results-area">
+            <!-- Answer Card -->
+            <div class="result-card" id="answer-card" style="display:none;">
+                <div class="card-header">
+                    <span class="card-title">ANSWER</span>
+                    <span class="card-subtitle" id="answer-subtitle"></span>
+                </div>
+                <div class="card-body">
+                    <div class="answer-status-row">
+                        <span class="answer-badge" id="answer-badge">answered</span>
+                        <span class="answer-explanation" id="answer-explanation"></span>
                     </div>
+                    <div class="answer-text" id="answer-text"></div>
                 </div>
             </div>
-            
-            <div class="interaction-zone glass-panel">
-                <div class="status-indicator">
-                    <span class="status-dot" id="status-dot"></span>
-                    <span id="status-text">Ready</span>
+
+            <!-- Evidence Card -->
+            <div class="result-card" id="evidence-card" style="display:none;">
+                <div class="card-header">
+                    <span class="card-title">EVIDENCE</span>
+                    <span class="card-subtitle">what the answer was built from</span>
                 </div>
-                
-                <div class="controls">
-                    <button id="mic-btn" class="mic-btn">
-                        <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
-                            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-                            <line x1="12" y1="19" x2="12" y2="22"></line>
-                        </svg>
-                    </button>
-                    
-                    <div class="text-input-wrapper">
-                        <input type="text" id="text-input" placeholder="Or type your question here..." autocomplete="off">
-                        <button id="send-btn" class="send-btn">
-                            <svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
-                                <line x1="22" y1="2" x2="11" y2="13"></line>
-                                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
-                            </svg>
-                        </button>
-                    </div>
+                <div class="card-body">
+                    <div class="evidence-meta" id="evidence-meta"></div>
+                    <div class="evidence-list" id="evidence-list"></div>
                 </div>
             </div>
-        </main>
+
+            <!-- Groundedness Card -->
+            <div class="result-card" id="groundedness-card" style="display:none;">
+                <div class="card-header">
+                    <span class="card-title">GROUNDEDNESS</span>
+                    <span class="card-subtitle">lexical overlap</span>
+                </div>
+                <div class="card-body">
+                    <div class="groundedness-row">
+                        <div class="groundedness-bar-wrap">
+                            <div class="groundedness-bar" id="groundedness-bar"></div>
+                        </div>
+                        <span class="groundedness-score" id="groundedness-score"></span>
+                        <span class="groundedness-badge" id="groundedness-badge"></span>
+                    </div>
+                    <p class="groundedness-hint">Share of the answer's content words that also appear in the retrieved passages.</p>
+                </div>
+            </div>
+
+            <!-- Latency Card -->
+            <div class="result-card" id="latency-card" style="display:none;">
+                <div class="card-header">
+                    <span class="card-title">WHERE THE MILLISECONDS WENT</span>
+                    <span class="card-subtitle">drawn to scale · 200 ms budget marked</span>
+                </div>
+                <div class="card-body">
+                    <div class="latency-budget-label"><span id="budget-label">200 ms</span></div>
+                    <div class="latency-bar-container">
+                        <div class="latency-stacked-bar" id="latency-stacked-bar"></div>
+                        <div class="budget-line" id="budget-line"></div>
+                        <span class="latency-total-label" id="latency-total-label"></span>
+                    </div>
+                    <div class="latency-legend" id="latency-legend"></div>
+                    <div class="latency-summary" id="latency-summary"></div>
+                </div>
+            </div>
+
+            <!-- Guardrail Audit Card -->
+            <div class="result-card" id="guardrail-card" style="display:none;">
+                <div class="card-header">
+                    <span class="card-title">GUARDRAIL AUDIT</span>
+                    <span class="card-subtitle">multi-stage instrumentation</span>
+                </div>
+                <div class="card-body">
+                    <div class="guardrail-matrix" id="guardrail-matrix"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="app-footer">
+            <span class="footer-text" id="footer-text">Voice RAG · HH Goa 2026 · extractive generator</span>
+        </footer>
     </div>
-    
+
     <script src="/static/app.js"></script>
 </body>
 </html>

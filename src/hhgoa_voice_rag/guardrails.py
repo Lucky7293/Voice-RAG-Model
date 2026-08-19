@@ -6,11 +6,15 @@ from typing import Sequence
 
 from .models import GuardrailDecision, RetrievalHit
 
-WORD_RE = re.compile(r"[\w]+", re.UNICODE)
+# Tokenizer regex that covers ASCII + all major Indic Unicode scripts (Devanagari,
+# Bengali, Gurmukhi, Gujarati, Oriya, Tamil, Telugu, Kannada, Malayalam),
+# explicitly excluding Devanagari punctuation (danda U+0964, double danda U+0965).
+WORD_RE = re.compile(r"[\w\u0900-\u0963\u0966-\u0D7F]+", re.UNICODE)
 
 
 def keyword_terms(text: str) -> set[str]:
-    return {word.lower() for word in WORD_RE.findall(text) if len(word) > 3}
+    # Keep words of length >= 2 for Indic / English compatibility
+    return {word.lower() for word in WORD_RE.findall(text) if len(word) >= 2}
 
 
 def cosine(left: Sequence[float], right: Sequence[float]) -> float:
@@ -68,21 +72,23 @@ class GuardrailEngine:
             return GuardrailDecision(False, "off_topic", self.refusal_messages["off_topic"])
         return GuardrailDecision(True)
 
-    def check_output(self, answer: str, hits: tuple[RetrievalHit, ...]) -> GuardrailDecision:
+    def check_output(self, answer: str, hits: tuple[RetrievalHit, ...]) -> tuple[GuardrailDecision, float]:
+        """Returns (decision, overlap_score). The overlap score is the grounding
+        metric (0.0–1.0) shown in the UI's groundedness card."""
         if not answer.strip():
-            return GuardrailDecision(False, "empty_answer", self.refusal_messages["ungrounded"])
+            return GuardrailDecision(False, "empty_answer", self.refusal_messages["ungrounded"]), 0.0
         if answer in self.refusal_messages.values():
-            return GuardrailDecision(True)
+            return GuardrailDecision(True), 1.0
 
         context_terms = keyword_terms(" ".join(self._context_text(hit) for hit in hits))
         answer_terms = keyword_terms(answer)
         if not answer_terms:
-            return GuardrailDecision(False, "ungrounded", self.refusal_messages["ungrounded"])
+            return GuardrailDecision(False, "ungrounded", self.refusal_messages["ungrounded"]), 0.0
 
         overlap = len(answer_terms & context_terms) / len(answer_terms)
         if overlap < self.grounding_threshold:
-            return GuardrailDecision(False, "ungrounded", self.refusal_messages["ungrounded"])
-        return GuardrailDecision(True)
+            return GuardrailDecision(False, "ungrounded", self.refusal_messages["ungrounded"]), overlap
+        return GuardrailDecision(True), overlap
 
     def _context_text(self, hit: RetrievalHit) -> str:
         if hit.parent is None:

@@ -11,6 +11,7 @@ from pydantic import BaseModel
 
 class TextRequest(BaseModel):
     query: str
+    language: str | None = None
 
 def create_app():
 
@@ -39,7 +40,7 @@ def create_app():
 
     @app.post("/ask_text")
     async def ask_text(request: TextRequest) -> dict[str, object]:
-        result = await pipeline.ask_text(request.query)
+        result = await pipeline.ask_text(request.query, language=request.language)
         return _serialize_result(result)
 
     @app.post("/ask_voice")

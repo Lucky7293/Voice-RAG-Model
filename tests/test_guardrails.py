@@ -17,13 +17,14 @@ class GuardrailTests(unittest.TestCase):
 
     def test_blocks_ungrounded_output(self):
         hit = self._hit("RAG retrieves context before answering.")
-        decision = GuardrailEngine().check_output("The capital city is Paris.", (hit,))
+        decision, overlap = GuardrailEngine().check_output("The capital city is Paris.", (hit,))
         self.assertFalse(decision.allowed)
 
     def test_allows_grounded_output(self):
         hit = self._hit("RAG retrieves context before answering.")
-        decision = GuardrailEngine().check_output("RAG retrieves context before answering.", (hit,))
+        decision, overlap = GuardrailEngine().check_output("RAG retrieves context before answering.", (hit,))
         self.assertTrue(decision.allowed)
+        self.assertGreater(overlap, 0.3)
 
     def _hit(self, text):
         parent = ParentDocument(
