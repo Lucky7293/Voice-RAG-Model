@@ -2,6 +2,7 @@ from __future__ import annotations
 import os
 
 from .pipeline import build_production_pipeline, build_offline_pipeline
+from .llm import ExtractiveAnswerGenerator
 
 
 from fastapi import FastAPI, UploadFile
@@ -12,6 +13,7 @@ from pydantic import BaseModel
 class TextRequest(BaseModel):
     query: str
     language: str | None = None
+    generator: str | None = None
 
 def create_app():
 
@@ -37,7 +39,10 @@ def create_app():
                 qv = pipeline.embedder.embed_one(text)
                 for s in pipeline.stores_by_language.values():
                     s.query(qv, 3)
-            print("Production pipeline warm-up complete.")
+            # Warm up SLM model if present
+            if pipeline.generator and not isinstance(pipeline.generator, ExtractiveAnswerGenerator):
+                await pipeline.ask_text("what is sound", generator_mode="slm")
+            print("Production pipeline warm-up complete (Embedder + FAISS + SLM).")
         except Exception as e:
             print(f"Warmup notice: {e}")
 
@@ -51,7 +56,11 @@ def create_app():
 
     @app.post("/ask_text")
     async def ask_text(request: TextRequest) -> dict[str, object]:
-        result = await pipeline.ask_text(request.query, language=request.language)
+        result = await pipeline.ask_text(
+            request.query,
+            language=request.language,
+            generator_mode=request.generator,
+        )
         return _serialize_result(result)
 
     @app.post("/ask_voice")

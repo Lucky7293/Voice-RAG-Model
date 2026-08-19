@@ -151,5 +151,5 @@ class OnnxSeq2SeqGenerator(AnswerGenerator):
             return "I do not have enough retrieved context to answer that safely."
         text = build_slm_input(query, hits)
         cap = min(self.max_new_tokens, max_tokens) if max_tokens else self.max_new_tokens
-        return await asyncio.to_thread(self._run, text, cap)
+        return self._run(text, cap)
 

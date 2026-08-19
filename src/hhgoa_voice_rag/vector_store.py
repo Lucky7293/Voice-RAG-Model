@@ -197,7 +197,8 @@ class FaissHnswVectorStore:
     ) -> "FaissHnswVectorStore":
         faiss = cls._import_faiss()
         path = Path(directory)
-        meta = json.loads((path / cls.META_FILENAME).read_text(encoding="utf-8"))
+        with open(path / cls.META_FILENAME, "r", encoding="utf-8") as f:
+            meta = json.load(f)
         config = meta.get("config", {})
         store = cls(
             dim=config.get("dim", E5_DIM),
@@ -211,4 +212,5 @@ class FaissHnswVectorStore:
         store._index = index
         store._parents = {row["parent_id"]: ParentDocument(**row) for row in meta["parents"]}
         store._chunks = [Chunk(**row) for row in meta["chunks"]]
+        del meta
         return store

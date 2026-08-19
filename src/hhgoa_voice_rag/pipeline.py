@@ -84,20 +84,28 @@ class VoiceRAGPipeline:
             metadata["language"] = detected
         return await self._answer(transcript.text, timer, metadata)
 
-    async def ask_text(self, query: str, language: str | None = None) -> PipelineResult:
+    async def ask_text(
+        self,
+        query: str,
+        language: str | None = None,
+        generator_mode: str | None = None,
+    ) -> PipelineResult:
         timer = RunTimer()
         timer.mark("t0_text_received")
         timer.mark("t1_stt_final")
         meta: dict[str, object] = {"stt_provider": "text"}
         if language:
             meta["language"] = language
-        return await self._answer(query, timer, meta)
+        if generator_mode:
+            meta["generator_mode"] = generator_mode
+        return await self._answer(query, timer, meta, generator_mode=generator_mode)
 
     async def _answer(
         self,
         query: str,
         timer: RunTimer,
         metadata: dict[str, object],
+        generator_mode: str | None = None,
     ) -> PipelineResult:
         input_decision = self.guardrails.check_input(query)
         if not input_decision.allowed:
@@ -157,7 +165,7 @@ class VoiceRAGPipeline:
                     metadata=metadata,
                 )
 
-        answer, gen_type = await self._generate(query, hits, timer)
+        answer, gen_type = await self._generate(query, hits, timer, generator_mode=generator_mode)
         timer.mark("t5_first_token_or_offline_answer")
         metadata["generator"] = gen_type
 
@@ -177,19 +185,28 @@ class VoiceRAGPipeline:
             metadata=metadata,
         )
 
-    async def _generate(self, query: str, hits: tuple[RetrievalHit, ...], timer: RunTimer) -> tuple[str, str]:
-        """Budget-aware generation. Returns (answer_text, generator_type).
-        generator_type is 'slm' or 'extractive'."""
-        remaining = self.config.latency_budget_ms - timer.elapsed_ms()
-        if remaining >= self.config.min_generation_budget_ms:
-            try:
-                answer = await self._generate_with_retries(self.generator, query, hits)
-                gen_type = 'slm' if not isinstance(self.generator, ExtractiveAnswerGenerator) else 'extractive'
-                return answer, gen_type
-            except Exception:  # pragma: no cover - production safety boundary
-                pass
+    async def _generate(
+        self,
+        query: str,
+        hits: tuple[RetrievalHit, ...],
+        timer: RunTimer,
+        generator_mode: str | None = None,
+    ) -> tuple[str, str]:
+        """Returns (answer_text, generator_type). generator_type is 'slm' or 'extractive'."""
+        if generator_mode == "extractive":
+            answer = await self.fallback_generator.generate(query, hits, self.config.max_answer_tokens)
+            return answer, "extractive"
+
+        if generator_mode in ("slm", "auto", None):
+            if self.generator is not None and not isinstance(self.generator, ExtractiveAnswerGenerator):
+                try:
+                    answer = await self._generate_with_retries(self.generator, query, hits)
+                    return answer, "slm"
+                except Exception:  # pragma: no cover - fallback safety
+                    pass
+
         answer = await self.fallback_generator.generate(query, hits, self.config.max_answer_tokens)
-        return answer, 'extractive'
+        return answer, "extractive"
 
     async def _generate_with_retries(
         self, generator: AnswerGenerator, query: str, hits: tuple[RetrievalHit, ...]
@@ -264,15 +281,31 @@ def build_production_pipeline() -> VoiceRAGPipeline:
     # Query embedder (e5-small INT8 ONNX, CPU, thread-capped).
     embedder = E5OnnxEmbedder(os.environ.get("E5_ONNX_DIR", "models/e5-small-onnx"))
 
-    # Per-language FAISS indices.
-    stores: dict[str, object] = {}
-    for lang in languages:
-        lang_dir = index_dir / lang
-        if (lang_dir / FaissHnswVectorStore.META_FILENAME).exists():
-            stores[lang] = FaissHnswVectorStore.load(lang_dir, ef_search=ef_search)
-    if stores:
-        default_store = stores.get("en") or next(iter(stores.values()))
-    else:
+    class LazyLanguageStores(dict):
+        def __init__(self, base_dir: Path, langs: tuple[str, ...], ef: int):
+            super().__init__()
+            self.base_dir = base_dir
+            self.langs = langs
+            self.ef = ef
+
+        def get(self, lang: str | None, default=None):
+            if not lang:
+                return default
+            if lang in self:
+                return self[lang]
+            lang_dir = self.base_dir / lang
+            if (lang_dir / FaissHnswVectorStore.META_FILENAME).exists():
+                try:
+                    self[lang] = FaissHnswVectorStore.load(lang_dir, ef_search=self.ef)
+                    return self[lang]
+                except Exception as e:
+                    print(f"Notice loading language {lang}: {e}")
+            return default
+
+    # Per-language FAISS indices (lazy-loaded on demand).
+    stores = LazyLanguageStores(index_dir, languages, ef_search)
+    default_store = stores.get("en")
+    if default_store is None:
         default_store = InMemoryVectorStore(embedder=embedder)
 
     # Corpus centroids for the off-topic gate.

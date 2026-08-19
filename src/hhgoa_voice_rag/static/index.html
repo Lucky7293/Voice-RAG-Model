@@ -25,7 +25,7 @@
                 <span class="stat-badge accent">3 language indexes</span>
                 <span class="stat-badge">multilingual-e5-small</span>
                 <span class="stat-badge">FAISS HNSW</span>
-                <span class="stat-badge">chunking · passage_native</span>
+                <span class="stat-badge">SLM · neural onnx</span>
                 <span class="stat-badge green" id="status-badge">ready</span>
             </div>
         </header>
@@ -40,6 +40,14 @@
                         <option value="en" selected>English</option>
                         <option value="hi">Hindi</option>
                         <option value="mr">Marathi</option>
+                    </select>
+                </div>
+                <div class="field-group">
+                    <label class="field-label">Generator</label>
+                    <select id="gen-select" class="lang-select">
+                        <option value="auto" selected>Auto (SLM/Fallback)</option>
+                        <option value="slm">SLM (Neural ONNX)</option>
+                        <option value="extractive">Extractive (Direct)</option>
                     </select>
                 </div>
                 <div class="field-group flex-grow">

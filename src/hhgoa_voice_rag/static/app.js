@@ -6,6 +6,7 @@ const micLabel     = document.getElementById('mic-label');
 const recordDot    = document.getElementById('record-dot');
 const micStatus    = document.getElementById('mic-status');
 const langSelect   = document.getElementById('lang-select');
+const genSelect    = document.getElementById('gen-select');
 const statusBadge  = document.getElementById('status-badge');
 const footerText   = document.getElementById('footer-text');
 
@@ -68,8 +69,11 @@ async function submitTextQuery(query) {
     hideAllCards();
     try {
         const payload = { query };
-        if (langSelect.value) {
+        if (langSelect && langSelect.value) {
             payload.language = langSelect.value;
+        }
+        if (genSelect && genSelect.value) {
+            payload.generator = genSelect.value;
         }
         const res = await fetch('/ask_text', {
             method: 'POST',
