@@ -47,7 +47,6 @@ const STAGE_MAP = [
     { key: 't5_first_token_or_offline_answer',  label: 'generation · to first token', color: '#d4a843' },
     { key: 't6_output_guardrail',               label: 'groundedness',            color: '#4338ca' },
     { key: 't1_stt_final',                      label: 'STT transcription',       color: '#0e7490' },
-    { key: 't_cache_hit',                        label: 'cache hit',               color: '#7c3aed' },
 ];
 
 const BUDGET_MS = 200;
@@ -129,11 +128,7 @@ function renderResult(data) {
     answerCard.style.display = 'block';
     answerSubtitle.textContent = `index ${lang} · ${generator}`;
 
-    if (cacheHit) {
-        answerBadge.textContent = 'cache hit';
-        answerBadge.className = 'answer-badge cache';
-        answerExplanation.textContent = 'This query was served from the semantic answer cache.';
-    } else if (data.allowed) {
+    if (data.allowed) {
         answerBadge.textContent = 'answered';
         answerBadge.className = 'answer-badge pass';
         answerExplanation.textContent = "Retrieval cleared this language's tuned threshold and the answer is supported by the passages below.";

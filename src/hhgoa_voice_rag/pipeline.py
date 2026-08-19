@@ -125,22 +125,6 @@ class VoiceRAGPipeline:
             metadata["language"] = language
         store = self.stores_by_language.get(language, self.vector_store)
 
-        # Semantic answer cache (near-duplicate queries short-circuit).
-        if self.cache is not None and self.config.cache_enabled:
-            cached = self.cache.get(query_vector)
-            if cached is not None:
-                metadata["cache_hit"] = True
-                timer.mark("t_cache_hit")
-                return self._result(
-                    query=query,
-                    answer=cached.answer,
-                    allowed=cached.allowed,
-                    reason=cached.reason,
-                    hits=cached.hits,
-                    timer=timer,
-                    metadata=metadata,
-                )
-
         # Off-topic centroid gate (pre-retrieval, cheap).
         if self.config.off_topic_gate and self.centroids:
             centroid = self.centroids.get(language) or self.centroids.get("global")
@@ -182,12 +166,6 @@ class VoiceRAGPipeline:
         metadata["grounding_overlap"] = round(grounding_overlap, 4)
         if not output_decision.allowed:
             answer = output_decision.message
-
-        if self.cache is not None and self.config.cache_enabled:
-            self.cache.put(
-                query_vector,
-                CachedAnswer(answer, output_decision.allowed, output_decision.reason, hits),
-            )
 
         return self._result(
             query=query,
@@ -337,7 +315,6 @@ def build_production_pipeline() -> VoiceRAGPipeline:
         config=config,
         fallback_generator=ExtractiveAnswerGenerator(),
         router=LanguageRouter(supported=languages or ("en", "hi", "mr")),
-        cache=SemanticAnswerCache(),
         centroids=centroids,
         stores_by_language=stores,
     )
